@@ -30,11 +30,19 @@ Pistol → **SMG** (auto) → **Shotgun** → **Rifle** → **Grenades ×3** →
 - Spawn protection, safe respawn placement, kill feed with names, Tab scoreboard, loot drops (health / ammo)
 
 ## Getting Started
-```bash
-npm install
-npm start
-```
-Open http://localhost:3000 (set `PORT` to change it; Render does this automatically). Open a second tab for instant multiplayer.
+
+Node.js 18+ and a persistent PostgreSQL database are recommended for deployment. For local development, SQLite is used when `DATABASE_URL` is not set.
+
+1. Install dependencies: `npm install`
+2. Set a strong JWT secret (at least 32 characters):
+   - macOS/Linux: `export JWT_SECRET="$(openssl rand -hex 32)"`
+   - PowerShell: `$env:JWT_SECRET = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`
+3. Start the server: `npm start`
+4. Open http://localhost:3000.
+
+For Render, add `JWT_SECRET` as a private environment variable using a newly generated random value. Do not commit the secret to GitHub. If `JWT_SECRET` is missing or too short, the server intentionally refuses to start.
+
+Accounts use bcrypt password hashes and seven-day signed access tokens. The browser sends the token to protected HTTP routes and in the Socket.IO authentication handshake. Both paths verify the same token. A valid account is required to connect to multiplayer.
 
 ## Controls
 `WASD` move · `Mouse` look · `Click` shoot (hold for autos) · `Space` jump · `R` reload · `1-8`/`Wheel` switch · `G` grenade · `Q` potion · `Tab` scoreboard · `Esc` releases the mouse (click to re-capture)

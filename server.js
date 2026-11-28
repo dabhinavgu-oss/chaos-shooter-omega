@@ -2,7 +2,7 @@ const express = require("express");
 const http = require("http");
 const { Server } = require("socket.io");
 const cookieParser = require("cookie-parser");
-const jwt = require("jsonwebtoken");
+const { verifySocketToken } = require("./middleware/auth");
 
 const authRoutes = require("./routes/auth");
 const userRoutes = require("./routes/users");
@@ -14,9 +14,8 @@ const { EXTENDED_KINDS } = require("./game/enemies");
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: "*" } });
+const io = new Server(server);
 
-const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key-change-in-production";
 
 app.use(express.json());
 app.use(express.static("public"));
@@ -264,18 +263,10 @@ function raySphere(o, d, c, r) {
   return t >= 0 ? t : null;
 }
 
-// Socket.IO
+// Socket.IO: require the same verified account token used by the HTTP API.
+io.use(verifySocketToken);
 io.on("connection", (socket) => {
-  const token = socket.handshake.headers.authorization?.split(" ")[1];
-  let userId = null;
-  if (token) {
-    try {
-      const decoded = jwt.verify(token, JWT_SECRET);
-      userId = decoded.id;
-    } catch (err) {
-      console.warn("Invalid token");
-    }
-  }
+  const { id: userId, username } = socket.data.authUser;
 
   console.log("Connected:", socket.id, userId);
 
@@ -283,7 +274,7 @@ io.on("connection", (socket) => {
   players[socket.id] = {
     x: s.x, y: s.y, z: s.z, yaw: 0,
     hp: PLAYER_MAX_HP, shield: 0, score: 0,
-    name: `Player${Math.random().toString(36).slice(7)}`, color: "#1e90ff",
+    name: username, color: "#1e90ff",
     alive: true, permaDead: false, spectating: false,
     invulnUntil: Date.now() + 2500, invuln: true,
     userId,
@@ -367,9 +358,10 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("setName", (name) => {
+  socket.on("setName", () => {
+    // Account names are authoritative; clients cannot impersonate another player.
     const p = players[socket.id];
-    if (p) p.name = String(name).trim().substring(0, 16) || "Player";
+    if (p) p.name = username;
   });
 
   socket.on("disconnect", () => {

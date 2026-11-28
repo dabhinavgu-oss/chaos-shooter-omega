@@ -7,7 +7,7 @@
    ===================================================================== */
 
 // ---------- 1) NETWORK + CORE SETUP ----------
-const socket = io();
+const socket = io({ auth: { token: localStorage.getItem('cso_token') || '' } });
 let myId = null, running = false;
 let SEED = 0, WORLD = 50, MAX_H = 8;
 const heightMap = [];

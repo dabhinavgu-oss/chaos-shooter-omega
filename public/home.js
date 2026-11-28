@@ -42,7 +42,7 @@
   }
   function loginScreen(register=false){
     const root=$('startScreen'); root.className='screen csoHome'; root.innerHTML=`<div class="csoShell csoLogin"><div class="csoBrand">CHAOS SHOOTER<br>OMEGA</div><div class="csoPanel"><h2>${register?'REGISTER':'LOGIN'}</h2><input id="authName" class="csoInput" placeholder="Username" maxlength="16" ${register?'':'style="display:none"'}><input id="authEmail" class="csoInput" placeholder="Email"><input id="authPass" class="csoInput" placeholder="Password" type="password"><div class="csoRow" style="justify-content:center;margin-top:10px"><button id="authGo" class="csoTab active">${register?'REGISTER':'LOGIN'}</button><button id="authSwitch" class="csoTab">${register?'LOGIN':'REGISTER'}</button></div><p id="authError" class="csoMuted"></p></div><p class="csoMuted">Your account keeps your profile, friends and rewards.</p></div>`;
-    $('authGo').onclick=async()=>{try{const body=register?{username:$('authName').value,email:$('authEmail').value,password:$('authPass').value}:{email:$('authEmail').value,password:$('authPass').value};const d=await api('/api/auth/'+(register?'register':'login'),{method:'POST',body:JSON.stringify(body)});state.token=d.token;state.user={id:d.userId,username:d.username};localStorage.setItem(TOKEN_KEY,state.token);localStorage.setItem(USER_KEY,JSON.stringify(state.user));notify('Welcome '+d.username+'!');renderHome();}catch(e){$('authError').textContent=e.message}};
+    $('authGo').onclick=async()=>{try{const body=register?{username:$('authName').value,email:$('authEmail').value,password:$('authPass').value}:{identifier:$('authEmail').value,password:$('authPass').value};const d=await api('/api/auth/'+(register?'register':'login'),{method:'POST',body:JSON.stringify(body)});state.token=d.token;state.user={id:d.userId,username:d.username};localStorage.setItem(TOKEN_KEY,state.token);localStorage.setItem(USER_KEY,JSON.stringify(state.user));notify('Welcome '+d.username+'!');renderHome();}catch(e){$('authError').textContent=e.message}};
     $('authSwitch').onclick=()=>loginScreen(!register);
   }
   function renderHome(){
@@ -66,9 +66,21 @@
   function renderProfile(){
     css();const root=$('startScreen');root.className='screen csoHome';root.innerHTML=`<div class="csoShell"><div class="csoNav"><button id="homeTab" class="csoTab">HOME</button><button id="friendsTab" class="csoTab">FRIENDS</button><button class="csoTab active">PROFILE</button></div><div class="csoBrand">PROFILE</div><div class="csoPanel" style="max-width:700px"><h2>${esc(state.user.username)}</h2><p class="csoMuted">ACCOUNT ID: ${esc(state.user.id)}</p><div class="csoReward">WINS: ${Number(localStorage.getItem('cso_wins')||0)}<br>REWARDS: ${Number(localStorage.getItem('cso_rewards')||0)}</div><p class="csoMuted">Your profile is tied to your login. Match rewards can be added to this track as the game reports completed wins.</p></div></div>`;$('homeTab').onclick=renderHome;$('friendsTab').onclick=renderFriends;
   }
-  function start(){
-    css(); loadSocial().then(renderHome);
+  async function start(){
+    css();
     const play=$('playBtn'); if(play) play.style.display='none';
+    if(state.token){
+      try{
+        const verified=await api('/api/auth/verify');
+        state.user={id:verified.userId,username:verified.username};
+        localStorage.setItem(USER_KEY,JSON.stringify(state.user));
+        await loadSocial();
+      }catch{
+        localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(USER_KEY);
+        state.token=''; state.user=null;
+      }
+    }else{state.user=null;}
+    renderHome();
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start); else start();
 })();

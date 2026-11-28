@@ -7,7 +7,9 @@
    ===================================================================== */
 
 // ---------- 1) NETWORK + CORE SETUP ----------
-const socket = io({ auth: { token: localStorage.getItem('cso_token') || '' } });
+const socket = io({ autoConnect: false, auth: callback => callback({ token: localStorage.getItem('cso_token') || '' }) });
+window.csoConnectGameSocket = () => { if (!socket.connected) socket.connect(); };
+window.csoDisconnectGameSocket = () => { if (socket.connected) socket.disconnect(); };
 let myId = null, running = false;
 let SEED = 0, WORLD = 50, MAX_H = 8;
 const heightMap = [];

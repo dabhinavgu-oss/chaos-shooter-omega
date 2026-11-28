@@ -1,54 +1,49 @@
 const express = require('express');
 const { dbRun, dbGet, dbAll } = require('../db');
-const jwt = require('jsonwebtoken');
+const { verifyToken } = require('../middleware/auth');
 
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
 
-const verifyToken = (req, res, next) => {
-  const token = req.headers.authorization?.split(' ')[1];
-  if (!token) return res.status(401).json({ error: 'No token' });
-
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    req.userId = decoded.id;
-    next();
-  } catch {
-    res.status(401).json({ error: 'Invalid token' });
-  }
-};
-
-// Get user profile
+// A logged-in player can only retrieve their own private account profile.
 router.get('/profile/:userId', verifyToken, async (req, res) => {
+  if (Number(req.params.userId) !== req.userId) {
+    return res.status(403).json({ error: 'You can only view your own account profile.' });
+  }
   try {
-    const user = await dbGet('SELECT id, username, created_at FROM users WHERE id = ?', [req.params.userId]);
-    const profile = await dbGet('SELECT * FROM profiles WHERE user_id = ?', [req.params.userId]);
-    
-    if (!user) return res.status(404).json({ error: 'User not found' });
-
-    res.json({ ...user, ...profile });
+    const user = await dbGet('SELECT id, username, created_at FROM users WHERE id = ?', [req.userId]);
+    if (!user) return res.status(404).json({ error: 'User not found.' });
+    const profile = await dbGet(
+      'SELECT color, bio, total_wins, total_kills, total_score, total_games FROM profiles WHERE user_id = ?',
+      [req.userId]
+    );
+    res.set('Cache-Control', 'no-store');
+    res.json({ ...user, ...(profile || {}) });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('Profile read failed:', err);
+    res.status(500).json({ error: 'Could not load profile.' });
   }
 });
 
-// Update profile
 router.post('/profile/update', verifyToken, async (req, res) => {
-  const { color, bio } = req.body;
+  const color = req.body.color;
+  const bio = req.body.bio;
+  if (color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(String(color))) {
+    return res.status(400).json({ error: 'Color must be a six-digit hex color.' });
+  }
+  if (bio !== undefined && (typeof bio !== 'string' || bio.length > 160)) {
+    return res.status(400).json({ error: 'Bio must be 160 characters or fewer.' });
+  }
 
   try {
-    const updates = [];
-    if (color) updates.push(dbRun('UPDATE profiles SET color = ? WHERE user_id = ?', [color, req.userId]));
-    if (bio) updates.push(dbRun('UPDATE profiles SET bio = ? WHERE user_id = ?', [bio, req.userId]));
-
-    await Promise.all(updates);
+    if (color !== undefined) await dbRun('UPDATE profiles SET color = ? WHERE user_id = ?', [color, req.userId]);
+    if (bio !== undefined) await dbRun('UPDATE profiles SET bio = ? WHERE user_id = ?', [bio, req.userId]);
     res.json({ success: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('Profile update failed:', err);
+    res.status(500).json({ error: 'Could not update profile.' });
   }
 });
 
-// Get leaderboard
 router.get('/leaderboard', async (req, res) => {
   try {
     const leaderboard = await dbAll(
@@ -57,40 +52,17 @@ router.get('/leaderboard', async (req, res) => {
        JOIN users u ON p.user_id = u.id
        ORDER BY p.total_score DESC LIMIT 100`
     );
-
     res.json(leaderboard);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('Leaderboard read failed:', err);
+    res.status(500).json({ error: 'Could not load leaderboard.' });
   }
 });
 
-// Record game stats
-router.post('/stats/record', verifyToken, async (req, res) => {
-  const { sessionId, kills, deaths, score, won } = req.body;
-
-  try {
-    await dbRun(
-      'INSERT INTO session_stats (session_id, user_id, kills, deaths, score, won) VALUES (?, ?, ?, ?, ?, ?)',
-      [sessionId, req.userId, kills, deaths, score, won ? 1 : 0]
-    );
-
-    const profile = await dbGet('SELECT * FROM profiles WHERE user_id = ?', [req.userId]);
-
-    await dbRun(
-      'UPDATE profiles SET total_kills = ?, total_score = ?, total_games = ?, total_wins = ? WHERE user_id = ?',
-      [
-        (profile?.total_kills || 0) + kills,
-        (profile?.total_score || 0) + score,
-        (profile?.total_games || 0) + 1,
-        (profile?.total_wins || 0) + (won ? 1 : 0),
-        req.userId
-      ]
-    );
-
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+// Stats cannot safely be accepted from a browser: the client can forge every value.
+// Re-enable this only when the server records and validates completed match results.
+router.post('/stats/record', verifyToken, (req, res) => {
+  res.status(403).json({ error: 'Match statistics are recorded by the game server only.' });
 });
 
 module.exports = router;

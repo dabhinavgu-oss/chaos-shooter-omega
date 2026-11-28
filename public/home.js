@@ -42,7 +42,7 @@
   }
   function loginScreen(register=false){
     const root=$('startScreen'); root.className='screen csoHome'; root.innerHTML=`<div class="csoShell csoLogin"><div class="csoBrand">CHAOS SHOOTER<br>OMEGA</div><div class="csoPanel"><h2>${register?'REGISTER':'LOGIN'}</h2><input id="authName" class="csoInput" placeholder="Username" maxlength="16" ${register?'':'style="display:none"'}><input id="authEmail" class="csoInput" placeholder="Email"><input id="authPass" class="csoInput" placeholder="Password" type="password"><div class="csoRow" style="justify-content:center;margin-top:10px"><button id="authGo" class="csoTab active">${register?'REGISTER':'LOGIN'}</button><button id="authSwitch" class="csoTab">${register?'LOGIN':'REGISTER'}</button></div><p id="authError" class="csoMuted"></p></div><p class="csoMuted">Your account keeps your profile, friends and rewards.</p></div>`;
-    $('authGo').onclick=async()=>{try{const body=register?{username:$('authName').value,email:$('authEmail').value,password:$('authPass').value}:{email:$('authEmail').value,password:$('authPass').value};const d=await api('/api/auth/'+(register?'register':'login'),{method:'POST',body:JSON.stringify(body)});state.token=d.token;state.user={id:d.userId,username:d.username};localStorage.setItem(TOKEN_KEY,state.token);localStorage.setItem(USER_KEY,JSON.stringify(state.user));notify('Welcome '+d.username+'!');renderHome();}catch(e){$('authError').textContent=e.message}};
+    $('authGo').onclick=async()=>{try{const body=register?{username:$('authName').value,email:$('authEmail').value,password:$('authPass').value}:{identifier:$('authEmail').value,password:$('authPass').value};const d=await api('/api/auth/'+(register?'register':'login'),{method:'POST',body:JSON.stringify(body)});state.token=d.token;state.user={id:d.userId,username:d.username};localStorage.setItem(TOKEN_KEY,state.token);localStorage.setItem(USER_KEY,JSON.stringify(state.user));if(window.csoConnectGameSocket)window.csoConnectGameSocket();notify('Welcome '+d.username+'!');renderHome();}catch(e){$('authError').textContent=e.message}};
     $('authSwitch').onclick=()=>loginScreen(!register);
   }
   function renderHome(){
@@ -50,7 +50,7 @@
     const m=selectedMode(); const party=state.party;
     root.innerHTML=`<div class="csoShell"><div class="csoNav"><button id="friendsTab">FRIENDS ${state.pending.length?'('+state.pending.length+')':''}</button><button id="profileTab">PROFILE</button><button id="logoutBtn" class="csoDanger">LOG OUT</button></div><div class="csoBrand">CHAOS SHOOTER OMEGA</div><div class="csoGrid"><main><div class="csoPanel"><h2>CHOOSE MODE</h2><div class="csoModes">${modes.map(x=>`<button class="csoMode ${x[0]===state.mode?'selected':''}" data-mode="${x[0]}"><small>${x[1]}</small><b>${x[2]}</b><br><span class="csoMuted">${x[1]==='PVP'?'NO FRIENDLY FIRE':'CO-OP WAVES'}</span></button>`).join('')}</div></div><div class="csoPanel" style="margin-top:18px"><h2>MAP VOTE</h2><div class="csoMapGrid">${maps.map((x,i)=>`<button class="csoMap ${x[0]===state.map?'selected':''}" data-map="${x[0]}">${i+1}. ${x[1]}<div class="csoVotes">${x[0]===state.map?'YOUR VOTE':''}</div></button>`).join('')}</div><p class="csoMuted">Everyone votes. If tied, the first map to reach the tied vote count wins.</p></div></main><aside><div class="csoPanel"><h2>PARTY</h2>${party?`<div class="csoParty"><b>${esc(party.name)}</b><p class="csoMuted">${party.members.length}/4 members · ${party.mode==='pvp'?'VS PLAYERS':'VS ZOMBIES'}</p>${party.members.map(n=>`<div class="csoItem"><span>${esc(n.name)}</span><span class="${n.ready?'online':'offline'}">${n.ready?'READY':'NOT READY'}</span></div>`).join('')}<div class="csoRow" style="margin-top:10px"><button id="readyBtn" class="csoTab">${party.ready?'UNREADY':'READY UP'}</button>${party.host?'<button id="partyMode" class="csoTab">HOST: '+(party.mode==='pvp'?'PVP':'ZOMBIES')+'</button>':''}</div></div>`:`<p class="csoMuted">Name your party before inviting friends. Up to 4 players.</p><input id="partyName" class="csoInput" placeholder="Party name" maxlength="24"><button id="createParty" class="csoTab active" style="margin-top:8px">CREATE PARTY</button>`}</div><div class="csoPanel" style="margin-top:18px"><h2>REWARD TRACK</h2><div class="csoReward">EVERY WIN → REWARD<br>Wave clears also grant gear.<br>Keep playing to unlock more.</div></div><div class="csoPanel" style="margin-top:18px"><h2>SELECTED</h2><b>${m[1]} · ${m[2]}</b><p class="csoMuted">${m[1]==='PVP'?'Friendly fire is disabled.':'Revive rules: solo = rare zombie self-revive device only; 2–4 players = revive card + 5 second rebooter + respawn after wave.'}</p><button id="playSelected" class="csoTab active" style="width:100%;padding:16px">PLAY</button></div></aside></div><div class="csoFooter">Logged in as ${esc(state.user.username)} · Friends, profile and notifications are in the top-right tabs.</div></div>`;
     root.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode)); root.querySelectorAll('[data-map]').forEach(b=>b.onclick=()=>{state.map=b.dataset.map;localStorage.setItem(MAP_KEY,state.map);notify('Map vote: '+b.textContent.replace(/\d+\. /,''));renderHome();});
-    $('friendsTab').onclick=renderFriends; $('profileTab').onclick=renderProfile; $('logoutBtn').onclick=()=>{localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(USER_KEY);state.user=null;state.token='';renderHome()};
+    $('friendsTab').onclick=renderFriends; $('profileTab').onclick=renderProfile; $('logoutBtn').onclick=()=>{if(window.csoDisconnectGameSocket)window.csoDisconnectGameSocket();localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(USER_KEY);state.user=null;state.token='';renderHome()};
     if($('createParty')) $('createParty').onclick=()=>{const name=$('partyName').value.trim();if(!name)return notify('Name your party first.');state.party={name,members:[{name:state.user.username,ready:true}],host:true,ready:true,mode:'zombies'};localStorage.setItem(PARTY_KEY,JSON.stringify(state.party));notify('Party created. Invite friends from Friends.');renderHome()};
     if($('readyBtn')) $('readyBtn').onclick=()=>{state.party.ready=!state.party.ready;state.party.members[0].ready=state.party.ready;localStorage.setItem(PARTY_KEY,JSON.stringify(state.party));renderHome()};
     if($('partyMode')) $('partyMode').onclick=()=>{state.party.mode=state.party.mode==='pvp'?'zombies':'pvp';localStorage.setItem(PARTY_KEY,JSON.stringify(state.party));notify('Party mode changed.');renderHome()};
@@ -66,9 +66,22 @@
   function renderProfile(){
     css();const root=$('startScreen');root.className='screen csoHome';root.innerHTML=`<div class="csoShell"><div class="csoNav"><button id="homeTab" class="csoTab">HOME</button><button id="friendsTab" class="csoTab">FRIENDS</button><button class="csoTab active">PROFILE</button></div><div class="csoBrand">PROFILE</div><div class="csoPanel" style="max-width:700px"><h2>${esc(state.user.username)}</h2><p class="csoMuted">ACCOUNT ID: ${esc(state.user.id)}</p><div class="csoReward">WINS: ${Number(localStorage.getItem('cso_wins')||0)}<br>REWARDS: ${Number(localStorage.getItem('cso_rewards')||0)}</div><p class="csoMuted">Your profile is tied to your login. Match rewards can be added to this track as the game reports completed wins.</p></div></div>`;$('homeTab').onclick=renderHome;$('friendsTab').onclick=renderFriends;
   }
-  function start(){
-    css(); loadSocial().then(renderHome);
+  async function start(){
+    css();
     const play=$('playBtn'); if(play) play.style.display='none';
+    if(state.token){
+      try{
+        const verified=await api('/api/auth/verify');
+        state.user={id:verified.userId,username:verified.username};
+        localStorage.setItem(USER_KEY,JSON.stringify(state.user));
+        await loadSocial();
+        if(window.csoConnectGameSocket)window.csoConnectGameSocket();
+      }catch{
+        localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(USER_KEY);
+        state.token=''; state.user=null;
+      }
+    }else{state.user=null;}
+    renderHome();
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start); else start();
 })();
